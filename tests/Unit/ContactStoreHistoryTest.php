@@ -46,8 +46,10 @@ final class ContactStoreHistoryTest extends EppTestCase
     }
 
     public function testANewContactIsACreate(): void {
-        $this->assertTrue($this->fetched()->storeDB(2, 1));
+        $contact = $this->fetched();
+        $this->assertTrue($contact->storeDB(2, 1));
 
+        $this->assertTrue($contact->wrote());
         $this->assertSame([['action' => 'create', 'data' => ['handle' => 'ABCD1234EFGH5678']]], $this->history());
     }
 
@@ -55,8 +57,10 @@ final class ContactStoreHistoryTest extends EppTestCase
         $this->fetched()->storeDB(2, 1);
         R::exec("UPDATE contacts SET active = 0");
 
-        $this->assertTrue($this->fetched()->storeDB(2, 1));
+        $contact = $this->fetched();
+        $this->assertTrue($contact->storeDB(2, 1));
 
+        $this->assertFalse($contact->wrote());
         $this->assertCount(1, $this->history(), 'only the create');
         $this->assertSame(0, (int) R::getCell('SELECT active FROM contacts'), 'the row was not rewritten');
     }
@@ -74,8 +78,10 @@ final class ContactStoreHistoryTest extends EppTestCase
         $this->fetched()->storeDB(2, 1);
         $changed = str_replace('<contact:city>', '<contact:city>Neu-', CommandCatalog::CONTACT_INFO_RESPONSE);
 
-        $this->assertTrue($this->fetched($changed)->storeDB(3, 1));
+        $contact = $this->fetched($changed);
+        $this->assertTrue($contact->storeDB(3, 1));
 
+        $this->assertTrue($contact->wrote());
         $update = $this->history()[1];
         $this->assertSame('update', $update['action']);
         $this->assertSame(['handle', 'city'], array_keys($update['data']));

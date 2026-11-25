@@ -422,6 +422,32 @@ final class DomainSyncCommandTest extends EppTestCase
         $this->assertStringContainsString('0 reconciled', $output);
     }
 
+    public function testAContactEqualToItsStoredRowIsNeitherRecordedNorCounted(): void {
+        $this->withSettings(['enabled' => true, 'batch_size' => 25, 'cursor_id' => 0]);
+        $this->seedDomain('steady.it');
+        $answers = [
+            $this->checkResponse(['steady.it' => false]),
+            $this->infoResponse('steady.it'),
+            $this->contactInfoResponse('REGI1234REGI5678'),
+            $this->contactInfoResponse('ADMIN123ADMIN456'),
+            $this->contactInfoResponse('TECH1234TECH5678'),
+        ];
+
+        $run = function () use ($answers): string {
+            $this->withSettings(['enabled' => true, 'batch_size' => 25, 'cursor_id' => 0]);
+            $command = new DomainSyncCommand([]);
+            return $this->withRegistry($command, $answers, function () use ($command) {
+                $this->assertSame(0, $command->run());
+            });
+        };
+
+        $this->assertStringContainsString('3 contact(s) refreshed', $run(), 'new contacts are stored');
+        $output = $run();
+
+        $this->assertStringContainsString('0 contact(s) refreshed', $output);
+        $this->assertStringNotContainsString('contact refreshed', $output);
+    }
+
     public function testExpiryOnlyDriftStillTriggersAWrite(): void {
         $this->withSettings(['enabled' => true, 'batch_size' => 25, 'cursor_id' => 0]);
         $this->seedDomain('renewed.it', ['ex_date' => '2027-01-01']); // local: stale expiry

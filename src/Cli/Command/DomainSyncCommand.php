@@ -156,8 +156,10 @@ final class DomainSyncCommand extends Command
                     continue;
                 }
                 if ($contact->storeDB($resellerId, $userId)) {
-                    $stored++;
-                    $this->record("{$handle}: contact refreshed", ['handle' => $handle, 'result' => 'stored']);
+                    if ($contact->wrote()) {
+                        $stored++;
+                        $this->record("{$handle}: contact refreshed", ['handle' => $handle, 'result' => 'stored']);
+                    }
                 } else {
                     $this->itemFailed($handle, $contact->getError());
                 }

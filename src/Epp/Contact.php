@@ -122,6 +122,8 @@ class Contact extends AbstractObject
   protected $regcode;
   protected $schoolcode;
 
+  private bool $wrote = FALSE;
+
   /**
    * Class constructor
    *
@@ -635,6 +637,7 @@ class Contact extends AbstractObject
    * @return bool status
    */
   public function storeDB(int $resellerId, ?int $actorId): bool {
+    $this->wrote = FALSE;
     $data = ['status' => serialize($this->status)];
     foreach (self::FIELDS as $field) {
       $data[$field] = $this->$field;
@@ -649,6 +652,7 @@ class Contact extends AbstractObject
       if ( ! $this->storageInsert($data, $this->handle)) {
         return FALSE;
       }
+      $this->wrote = TRUE;
       History::record('contacts', $this->storageId($this->handle), 'create', ['handle' => $this->handle], $actorId);
       return TRUE;
     }
@@ -669,8 +673,14 @@ class Contact extends AbstractObject
     if ( ! $this->storageUpdate($this->handle, $changed, Scope::operator((int) $actorId))) {
       return FALSE;
     }
+    $this->wrote = TRUE;
     History::record('contacts', $this->storageId($this->handle), 'update', ['handle' => $this->handle] + $changed, $actorId);
     return TRUE;
+  }
+
+  /** whether the last storeDB() wrote the row */
+  public function wrote(): bool {
+    return $this->wrote;
   }
 
   /**

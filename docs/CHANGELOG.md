@@ -1,5 +1,12 @@
 # Changelog
 
+## Version 7.1.4
+Domain sync reports only what it changed. No schema change.
+
+- Domain sync lists and counts only the contacts whose stored data changed,
+  as it already does for domains. It used to log and count every contact it
+  re-read as refreshed.
+
 ## Version 7.1.3
 The name and organisation of a contact can change their upper and lower case,
 and domain sync no longer floods the history with domains and contacts that
