@@ -69,6 +69,21 @@ final class DomainDnssecTest extends EppTestCase
         $this->assertStringNotContainsString(self::OLD_A, $this->transport->lastRequest());
     }
 
+    public function testAHeldDigestWithOtherValuesIsSentAsRemovalAndAddition(): void {
+        $domain = $this->fetchedWithTwoDnskeys();
+
+        $records = DomainService::dnssecRecords([self::ds(self::OLD_A, 99), self::ds(self::OLD_B, 12)]);
+        $this->assertNull(DomainService::applyDnssec($domain, $records));
+
+        $this->transport->queue(CommandCatalog::OK_RESPONSE);
+        $this->assertTrue($domain->update(), $domain->getError());
+
+        $xml = $this->transport->lastRequest();
+        $this->assertStringContainsString('<secDNS:keyTag>11</secDNS:keyTag>', $xml);
+        $this->assertStringContainsString('<secDNS:keyTag>99</secDNS:keyTag>', $xml);
+        $this->assertStringNotContainsString(self::OLD_B, $xml);
+    }
+
     public function testAnAddTheRegistryCannotHoldIsReportedNotDropped(): void {
         $domain = $this->fetchedWithTwoDnskeys();
         $records = DomainService::dnssecRecords([
@@ -106,6 +121,38 @@ final class DomainDnssecTest extends EppTestCase
             [['keytag' => '1', 'algorithm' => '10', 'digesttype' => '2', 'digest' => 'AB']],
             DomainService::dnssecRecords([['keytag' => 1, 'algorithm' => 10, 'digesttype' => 2, 'digest' => 'AB']])
         );
+    }
+
+    public function testParseDsReadsOneRecord(): void {
+        $this->assertSame(
+            [['keytag' => '12345', 'algorithm' => '13', 'digesttype' => '2', 'digest' => 'ab12CD']],
+            DomainService::parseDs(' 12345 : 13 : 2 : ab12CD ')
+        );
+    }
+
+    public function testParseDsReadsSeveralRecordsSeparatedBySemicolons(): void {
+        $records = DomainService::parseDs('1:13:2:AA;2:8:4:BB;');
+
+        $this->assertSame(['AA', 'BB'], array_column($records, 'digest'));
+        $this->assertSame(['1', '2'], array_column($records, 'keytag'));
+        $this->assertSame([], DomainService::parseDs(''));
+    }
+
+    /** @return array<string, array{0: string, 1: string}> */
+    public static function malformedDs(): array {
+        return [
+            'too few parts'   => ['12345:13:2', 'must be KEYTAG:ALGORITHM:DIGESTTYPE:DIGEST'],
+            'too many parts'  => ['12345:13:2:AB:CD', 'must be KEYTAG:ALGORITHM:DIGESTTYPE:DIGEST'],
+            'keytag not digits' => ['12x45:13:2:AB', 'keytag must be a decimal number'],
+            'empty algorithm' => ['12345::2:AB', 'algorithm must be a decimal number'],
+            'digest not hex'  => ['12345:13:2:XYZ', 'digest must be hexadecimal'],
+            'second is bad'   => ['1:13:2:AB;2:13:2:GG', "'2:13:2:GG'"],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('malformedDs')]
+    public function testParseDsReportsWhatIsWrong(string $value, string $message): void {
+        $this->assertStringContainsString($message, (string) DomainService::parseDs($value));
     }
 
     /** what the API returns is what PATCH accepts, so it can be sent back */

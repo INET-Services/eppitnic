@@ -483,6 +483,33 @@ final class DomainService
     }
 
     /**
+     * Parse `KEYTAG:ALGORITHM:DIGESTTYPE:DIGEST` records separated by `;`.
+     *
+     * @return array|string list of {keytag, algorithm, digesttype, digest}
+     *                      strings, or the error
+     */
+    public static function parseDs(string $value): array|string {
+        $records = [];
+        foreach (array_filter(array_map('trim', explode(';', $value)), 'strlen') as $item) {
+            $parts = array_map('trim', explode(':', $item));
+            if (count($parts) !== 4) {
+                return "DS record '{$item}' must be KEYTAG:ALGORITHM:DIGESTTYPE:DIGEST";
+            }
+            [$keytag, $algorithm, $digesttype, $digest] = $parts;
+            foreach (['keytag' => $keytag, 'algorithm' => $algorithm, 'digesttype' => $digesttype] as $name => $number) {
+                if ( ! ctype_digit($number)) {
+                    return "DS record '{$item}': {$name} must be a decimal number";
+                }
+            }
+            if ( ! ctype_xdigit($digest)) {
+                return "DS record '{$item}': digest must be hexadecimal";
+            }
+            $records[] = compact('keytag', 'algorithm', 'digesttype', 'digest');
+        }
+        return $records;
+    }
+
+    /**
      * A domain's nameservers as the API shows them.
      *
      * @param array $ns the ns shape of Domain (hostname => details)

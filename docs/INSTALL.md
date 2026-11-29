@@ -226,6 +226,14 @@ Admins can make the same change through `GET`/`PATCH /v1/dnssec`. Turning it
 on takes effect for the next registry session; with `keepalive` on, that is
 after the open session has ended.
 
+With it on, `domain update` adds and removes DS records. A key rollover
+removes the old record and adds the new one in a single update:
+
+```bash
+bin/eppitnic domain update example.it --add-ds='12345:13:2:<DIGEST>'
+bin/eppitnic domain update example.it --rem-ds=<OLD-DIGEST> --add-ds='23456:13:2:<DIGEST>'
+```
+
 ### Change the EPP account settings
 
 Give a value to set one of the `epp` setting's 8 plain fields, or omit it to

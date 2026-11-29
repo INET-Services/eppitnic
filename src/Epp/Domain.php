@@ -765,8 +765,9 @@ class Domain extends AbstractObject
     if ($this->changed('dnssec')) {
       // the registry accepts at most two DS records
       $this->dnssec = array_slice($this->dnssec, 0, 2, true);
-      $dnssecAdd = array_diff_key($this->dnssec, $this->dnssec_initial);
-      $dnssecRemove = array_diff_key($this->dnssec_initial, $this->dnssec);
+      // a digest kept with other values is a removal and an addition
+      $dnssecAdd = array_filter($this->dnssec, fn($ds, $digest) => ($this->dnssec_initial[$digest] ?? NULL) != $ds, ARRAY_FILTER_USE_BOTH);
+      $dnssecRemove = array_filter($this->dnssec_initial, fn($ds, $digest) => ($this->dnssec[$digest] ?? NULL) != $ds, ARRAY_FILTER_USE_BOTH);
     }
 
     $authinfo = $this->changed('authinfo') ? $this->authinfo : '';

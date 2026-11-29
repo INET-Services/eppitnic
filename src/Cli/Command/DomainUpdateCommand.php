@@ -13,15 +13,16 @@ use Eppitnic\Support\Idn;
 use RedBeanPHP\R;
 
 /**
- * Change a domain's nameservers or authinfo. The technical and admin contact
- * options are accepted and ignored: the registry no longer has those contacts.
+ * Change a domain's nameservers, DS records or authinfo. The technical and
+ * admin contact options are accepted and ignored: the registry no longer has
+ * those contacts.
  * Registrant changes are not here: they are a distinct EPP command requiring
  * the authinfo to change with them, which `domain set-registrant` does.
  */
 final class DomainUpdateCommand extends Command
 {
     public function describe(): string {
-        return 'change nameservers or authinfo on domains';
+        return 'change nameservers, DS records or authinfo on domains';
     }
 
     public function arguments(): string {
@@ -34,6 +35,8 @@ final class DomainUpdateCommand extends Command
             'add-ns='   => 'nameservers to add, colon-separated',
             'glue='     => "set glue addresses, 'HOST=IPV4[,IPV6]' separated by ';' (adds the host if new; a bare 'HOST=' clears its glue)",
             'rem-ns='   => 'nameservers to remove, colon-separated',
+            'add-ds='   => "DS records to add, 'KEYTAG:ALGORITHM:DIGESTTYPE:DIGEST' separated by ';'",
+            'rem-ds='   => 'DS records to remove, by digest, colon-separated',
             'add-tech=' => 'ignored: the registry no longer has technical/admin contacts',
             'rem-tech=' => 'ignored: the registry no longer has technical/admin contacts',
             'tech='     => 'ignored: the registry no longer has technical/admin contacts',
@@ -48,7 +51,8 @@ final class DomainUpdateCommand extends Command
             throw new UsageError('give at least one domain name, or --file=PATH');
         }
 
-        $hasChange = fn(array $row) => $row['add_ns'] || $row['rem_ns'] || $row['glue'] || $row['authinfo'] !== null;
+        $hasChange = fn(array $row) => $row['add_ns'] || $row['rem_ns'] || $row['glue']
+            || $row['add_ds'] || $row['rem_ds'] || $row['authinfo'] !== null;
 
         foreach ($rows as $row) {
             if ( ! $hasChange($row) && ! $row['ignored']) {
@@ -115,6 +119,43 @@ final class DomainUpdateCommand extends Command
                 foreach ($row['rem_ns'] as $ns) {
                     $domain->remNS($ns);
                 }
+
+                // removals first: the registry holds at most two DS records
+                $held = [];
+                foreach (array_keys((array) $domain->get('dnssec')) as $digest) {
+                    $held[strtolower((string) $digest)] = (string) $digest;
+                }
+                foreach ($row['rem_ds'] as $digest) {
+                    $key = $held[strtolower($digest)] ?? null;
+                    if ($key === null) {
+                        $this->warn("{$row['domain']}: DS {$digest} is not set");
+                        continue;
+                    }
+                    if ($domain->remDNSSEC($key) === false) {
+                        $this->itemFailed($row['domain'], $domain->getError());
+                        continue 2;
+                    }
+                    unset($held[strtolower($digest)]);
+                }
+                foreach ($row['add_ds'] as $ds) {
+                    $key = $held[strtolower($ds['digest'])] ?? null;
+                    if ($key !== null) {
+                        $current = ((array) $domain->get('dnssec'))[$key];
+                        if ($current['keytag'] == $ds['keytag']
+                            && $current['algorithm'] == $ds['algorithm']
+                            && $current['digesttype'] == $ds['digesttype']) {
+                            continue;
+                        }
+                        if ($domain->remDNSSEC($key) === false) {
+                            $this->itemFailed($row['domain'], $domain->getError());
+                            continue 2;
+                        }
+                    }
+                    if ($domain->addDNSSEC($ds['keytag'], $ds['algorithm'], $ds['digesttype'], $key ?? $ds['digest']) === false) {
+                        $this->itemFailed($row['domain'], $domain->getError());
+                        continue 2;
+                    }
+                }
                 if ($row['authinfo'] !== null) {
                     $domain->set('authinfo', $row['authinfo']);
                 }
@@ -156,6 +197,7 @@ final class DomainUpdateCommand extends Command
                 $this->record("{$row['domain']} updated", [
                     'domain' => $row['domain'],
                     'ns'     => array_keys((array) $domain->get('ns')),
+                    'dnssec' => DomainService::dnssecList((array) $domain->get('dnssec')),
                 ]);
             }
         });
@@ -175,8 +217,14 @@ final class DomainUpdateCommand extends Command
         if (is_string($glue)) {
             throw new UsageError("--glue: {$glue}");
         }
+        $addDs = DomainService::parseDs((string) $this->option('add-ds', ''));
+        if (is_string($addDs)) {
+            throw new UsageError("--add-ds: {$addDs}");
+        }
         $defaults = [
             'glue'     => $glue,
+            'add_ds'   => $addDs,
+            'rem_ds'   => $this->splitList((string) $this->option('rem-ds', '')),
             'add_ns'   => $this->splitList((string) $this->option('add-ns', '')),
             'rem_ns'   => $this->splitList((string) $this->option('rem-ns', '')),
             'ignored'  => $this->hasOption('add-tech') || $this->hasOption('rem-tech')

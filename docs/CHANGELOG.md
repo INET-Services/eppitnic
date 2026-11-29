@@ -1,8 +1,18 @@
 # Changelog
 
 ## Version 7.1.4
-Domain sync reports only what it changed. No schema change.
+Domain sync reports only what it changed, and `domain update` can add and
+remove DS records. No schema change.
 
+- `domain update` takes `--add-ds='KEYTAG:ALGORITHM:DIGESTTYPE:DIGEST'`
+  (several records separated by `;`) and `--rem-ds=DIGEST` (several separated
+  by `:`). Removals are applied first, so a key rollover fits the two DS
+  records the registry holds. Digests match regardless of case, and a record
+  already set is left alone. It needs `config dnssec on`; with it off, the
+  domain is refused.
+- A DS record kept under its digest but given another keytag, algorithm or
+  digest type is sent as a removal and an addition, also through
+  `PATCH /v1/domains/{name}`.
 - Domain sync lists and counts only the contacts whose stored data changed,
   as it already does for domains. It used to log and count every contact it
   re-read as refreshed.

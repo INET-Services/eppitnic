@@ -144,6 +144,25 @@ final class CommandCatalog
         return str_replace('</extension>', $pending . "\n        </extension>", $xml);
     }
 
+    /**
+     * DOMAIN_INFO_RESPONSE for a domain holding DS records.
+     *
+     * @param array<string, int> $records digest => keytag, algorithm 13 and
+     *                                    digest type 2
+     */
+    public static function domainInfoWithDs(array $records): string {
+        $dsData = '';
+        foreach ($records as $digest => $keytag) {
+            $dsData .= "<secDNS:dsData><secDNS:keyTag>{$keytag}</secDNS:keyTag><secDNS:alg>13</secDNS:alg>"
+                . "<secDNS:digestType>2</secDNS:digestType><secDNS:digest>{$digest}</secDNS:digest></secDNS:dsData>";
+        }
+        return str_replace(
+            '</extension>',
+            '<secDNS:infData xmlns:secDNS="urn:ietf:params:xml:ns:secDNS-1.1">' . $dsData . '</secDNS:infData></extension>',
+            self::DOMAIN_INFO_RESPONSE
+        );
+    }
+
     public const CONTACT_INFO_RESPONSE = <<<'XML'
     <?xml version="1.0" encoding="UTF-8" standalone="no"?>
     <epp xmlns="urn:ietf:params:xml:ns:epp-1.0">
