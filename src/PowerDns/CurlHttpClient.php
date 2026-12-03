@@ -2,6 +2,8 @@
 
 namespace Eppitnic\PowerDns;
 
+use Eppitnic\Support\PhpCurl;
+
 /**
  * The real HttpClient, over curl (already a hard dependency -- see
  * composer.json). TLS is verified; both timeouts are short, since a
@@ -22,6 +24,10 @@ final class CurlHttpClient implements HttpClient
     }
 
     public function request(string $method, string $url, array $headers, ?string $body): array {
+        if (($problem = PhpCurl::problem()) !== null) {
+            return ['status' => 0, 'body' => '', 'error' => $problem, 'headers' => []];
+        }
+
         $ch = curl_init($url);
         curl_setopt_array($ch, [
             CURLOPT_CUSTOMREQUEST  => $method,

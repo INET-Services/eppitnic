@@ -9,7 +9,10 @@ schedule one cron line. To run it in containers instead, see
 
 You need PHP 8.2 or later with the curl, XML, PDO MySQL, intl, mbstring and
 ctype extensions, [Composer](https://getcomposer.org/), MariaDB or MySQL, a
-web server with TLS, and the credentials of your nic.it EPP account.
+web server with TLS, and the credentials of your nic.it EPP account. The curl
+functions (`curl_exec` and the rest) must not be in `disable_functions` of the
+PHP that serves the API: hosting panels often disable `curl_exec`, and the
+CLI's `php.ini` may differ from PHP-FPM's.
 
 1. Install the dependencies from the repository root:
 

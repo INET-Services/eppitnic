@@ -2,6 +2,8 @@
 
 namespace Eppitnic\Epp\Transport;
 
+use Eppitnic\Support\PhpCurl;
+
 /**
  * A simple class handling HTTP sessions through cURL.
  *
@@ -144,6 +146,12 @@ class Curl implements Transport
   }
 
   public function query(?string $postFields = null): string {
+    // thrown here, not in Client's constructor: that is also built by routes
+    // and commands that only read the local database
+    if (($problem = PhpCurl::problem()) !== null) {
+      throw new \RuntimeException("cannot reach the registry: {$problem}");
+    }
+
     $ch = curl_init();
 
     curl_setopt($ch, CURLOPT_URL, $this->_url);

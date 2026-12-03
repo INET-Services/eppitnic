@@ -1,8 +1,9 @@
 # Changelog
 
 ## Version 7.1.4
-Domain sync reports only what it changed, and `domain update` can add and
-remove DS records. No schema change.
+Domain sync reports only what it changed, `domain update` can add and
+remove DS records, and a PHP without working curl is named as the cause. No
+schema change.
 
 - `domain update` takes `--add-ds='KEYTAG:ALGORITHM:DIGESTTYPE:DIGEST'`
   (several records separated by `;`) and `--rem-ds=DIGEST` (several separated
@@ -16,6 +17,14 @@ remove DS records. No schema change.
 - Domain sync lists and counts only the contacts whose stored data changed,
   as it already does for domains. It used to log and count every contact it
   re-read as refreshed.
+- With the curl extension missing, or a curl function such as `curl_exec` in
+  `disable_functions`, in the web server's PHP, every call to the registry
+  answered a bare `500`. It now answers `502` naming the PHP (version and
+  SAPI) and what to fix, such as `cannot reach the registry: this PHP (8.5.1,
+  fpm-fcgi) has curl_exec disabled: remove it from disable_functions in this
+  PHP's configuration`; CLI commands print the same.
+  The CLI and PHP-FPM can have different `php.ini` files. PowerDNS and FIDO
+  metadata fetches report it as their fetch error.
 
 ## Version 7.1.3
 The name and organisation of a contact can change their upper and lower case,

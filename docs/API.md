@@ -557,9 +557,12 @@ it only when there is none fresh, and never logs out.
 
 Either way, if the session can't be opened, or (`keepalive` only) the registry
 turns out to be unreachable mid-request, the route returns **502** with
-`{"error": "EPP session unavailable: ..."}`. A `400` is different: the
-registry responded but rejected the operation. Routes that only touch the
-local DB (`GET /v1/domains`, `.../expiring`, `.../autocomplete`, `.../export`,
+`{"error": "EPP session unavailable: ..."}`. The same `502` names a PHP
+without curl or with `curl_exec` in `disable_functions`:
+`{"error": "cannot reach the registry: this PHP (8.5.1, fpm-fcgi) has
+curl_exec disabled: ..."}`. A `400` is different: the registry responded but
+rejected the operation. Routes that only touch the local DB
+(`GET /v1/domains`, `.../expiring`, `.../autocomplete`, `.../export`,
 `.../transfers`, most of `contacts`/`tasks`) never pay this cost.
 
 The two single-object reads — `GET /v1/domains/{name}` and
