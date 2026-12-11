@@ -124,12 +124,21 @@ final class PollProcessorTransferTest extends EppTestCase
         $this->assertFalse($this->archived(1));
     }
 
-    public function testATransferOutCancelsAScheduledDeletion(): void {
+    /** @return array<string, array{0: string}> */
+    public static function approvals(): array {
+        return [
+            'by the registry'     => ['serverApprovedTransfer'],
+            'by us, as the loser' => ['clientApprovedTransfer'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('approvals')]
+    public function testATransferOutCancelsAScheduledDeletion(string $type): void {
         R::exec("INSERT INTO domains (domain, reseller_id, ns, status) VALUES ('leaving.it', 2, 'a:0:{}', 'a:0:{}')");
         R::exec("INSERT INTO tasks (domain, date, notice, object, action) VALUES ('leaving.it', '2027-05-01', 'scheduled deletion', 'registry', 'delete')");
         $id = (int) R::getInsertID();
         $tag = (string) ($this->nic->EPPCfg->registrar_tag ?: $this->nic->EPPCfg->username);
-        $this->message(1, 'serverApprovedTransfer', 'leaving.it', $tag);
+        $this->message(1, $type, 'leaving.it', $tag);
 
         $log = $this->verify();
 
@@ -138,6 +147,30 @@ final class PollProcessorTransferTest extends EppTestCase
         $this->assertContains("  scheduled deletion cancelled (task {$id})", $log);
         $data = json_decode(R::getCell("SELECT data FROM history WHERE object = 'domains' AND action = 'delete'"), true);
         $this->assertSame(['scheduled_deletion' => 'cancelled', 'task_id' => $id], array_intersect_key($data, ['scheduled_deletion' => 0, 'task_id' => 0]));
+    }
+
+    public function testAnApprovalWeGaveForAnAlreadyDeactivatedDomainIsJustArchived(): void {
+        R::exec("INSERT INTO domains (domain, reseller_id, active, ns, status) VALUES ('left.it', 2, 0, 'a:0:{}', 'a:0:{}')");
+        $tag = (string) ($this->nic->EPPCfg->registrar_tag ?: $this->nic->EPPCfg->username);
+        $this->message(1, 'clientApprovedTransfer', 'left.it', $tag);
+        $this->message(2, 'clientApprovedTransfer', 'unknown.it', $tag);
+
+        $log = $this->verify();
+
+        $this->assertTrue($this->archived(1));
+        $this->assertTrue($this->archived(2));
+        $this->assertSame(0, (int) R::getCell('SELECT COUNT(*) FROM history'));
+        $this->assertSame(0, (int) R::getCell("SELECT COUNT(*) FROM tasks"));
+        $this->assertSame(2, count(array_filter($log, fn($l) => str_contains($l, 'nothing to deactivate'))));
+    }
+
+    public function testAnApprovalByAnotherRegistrarLeavesOurDomainAlone(): void {
+        R::exec("INSERT INTO domains (domain, reseller_id, ns, status) VALUES ('ours.it', 2, 'a:0:{}', 'a:0:{}')");
+        $this->message(1, 'clientApprovedTransfer', 'ours.it', 'OTHER-REG');
+
+        $this->verify();
+
+        $this->assertSame(1, (int) R::getCell("SELECT active FROM domains WHERE domain = 'ours.it'"));
     }
 
     public function testAPendingNoticeForOurOwnTransferInIsArchived(): void {

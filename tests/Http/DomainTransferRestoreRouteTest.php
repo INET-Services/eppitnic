@@ -35,7 +35,7 @@ final class DomainTransferRestoreRouteTest extends EppTestCase
         if ( ! R::hasDatabase('default')) {
             R::setup('sqlite::memory:');
         }
-        foreach (['transfers', 'contacts', 'domains', 'history', 'users', 'resellers'] as $table) {
+        foreach (['transfers', 'contacts', 'domains', 'history', 'users', 'resellers', 'tasks', 'settings'] as $table) {
             R::exec("DROP TABLE IF EXISTS {$table}");
         }
         R::exec('CREATE TABLE contacts (id INTEGER PRIMARY KEY, handle TEXT, reseller_id INTEGER, name TEXT, email TEXT)');
@@ -46,6 +46,9 @@ final class DomainTransferRestoreRouteTest extends EppTestCase
                  attempts INTEGER NOT NULL DEFAULT 0, attempted_at TEXT)');
         R::exec('CREATE TABLE history (id INTEGER PRIMARY KEY, timestamp TEXT DEFAULT CURRENT_TIMESTAMP,
                  user_id INTEGER, object TEXT, object_id INTEGER, action TEXT, network TEXT, data TEXT)');
+        R::exec('CREATE TABLE settings (`key` TEXT PRIMARY KEY, value TEXT)');
+        R::exec('CREATE TABLE tasks (id INTEGER PRIMARY KEY, domain TEXT, date TEXT, notice TEXT, object TEXT,
+                 action TEXT, active INTEGER DEFAULT 1, exit_code INTEGER, exit_message TEXT)');
         R::exec("INSERT INTO contacts (handle, reseller_id) VALUES ('MINE1234MINE5678', 2), ('THEIR234THEIR678', 3)");
         R::exec("INSERT INTO domains (domain, reseller_id) VALUES ('ours.it', 2)");
 
@@ -226,10 +229,48 @@ final class DomainTransferRestoreRouteTest extends EppTestCase
         $this->assertStringContainsString('<domain:pw>AUTHINFO12345678</domain:pw>', $this->lastSession());
         $this->assertSame(0, (int) R::getCell('SELECT COUNT(*) FROM transfers'));
 
-        $rows = R::getAll('SELECT user_id, object, object_id, action, data FROM history');
+        $rows = R::getAll("SELECT user_id, object, object_id, action, data FROM history WHERE action = 'update'");
         $this->assertCount(1, $rows);
         $this->assertSame([4, 'domains', 1, 'update'], [(int) $rows[0]['user_id'], $rows[0]['object'], (int) $rows[0]['object_id'], $rows[0]['action']]);
         $this->assertSame(['domain' => 'ours.it', 'transfer' => $recorded], json_decode($rows[0]['data'], true));
+    }
+
+    public function testApprovingDeactivatesTheDomainAndCancelsAScheduledDeletion(): void {
+        R::exec("INSERT INTO tasks (domain, date, notice, object, action) VALUES ('ours.it', '2027-05-01', 'scheduled deletion', 'registry', 'delete')");
+        $task = (int) R::getInsertID();
+
+        $response = $this->post('/v1/domains/ours.it/transfer/approve', ['authinfo' => 'GIVEN12345678901']);
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(['approve' => true, 'domain' => 'ours.it'], json_decode((string) $response->getBody(), true));
+        $this->assertSame(0, (int) R::getCell("SELECT active FROM domains WHERE domain = 'ours.it'"));
+        $this->assertSame(0, (int) R::getCell('SELECT active FROM tasks WHERE id = ?', [$task]));
+        $data = json_decode(R::getCell("SELECT data FROM history WHERE object = 'domains' AND action = 'delete'"), true);
+        $this->assertSame(['scheduled_deletion' => 'cancelled', 'task_id' => $task], array_intersect_key($data, ['scheduled_deletion' => 0, 'task_id' => 0]));
+    }
+
+    public function testRejectingLeavesTheDomainActive(): void {
+        $response = $this->post('/v1/domains/ours.it/transfer/reject', ['authinfo' => 'GIVEN12345678901']);
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(1, (int) R::getCell("SELECT active FROM domains WHERE domain = 'ours.it'"));
+        $this->assertSame(0, (int) R::getCell("SELECT COUNT(*) FROM history WHERE action = 'delete'"));
+    }
+
+    public function testApprovingStaysAnAnswerWhenTheLocalDeactivationFails(): void {
+        R::exec("INSERT INTO transfers (reseller_id, domain, status) VALUES (2, 'ours.it', 'pending')");
+        R::exec("CREATE TRIGGER refuse_update BEFORE UPDATE ON domains BEGIN SELECT RAISE(ABORT, 'read-only'); END");
+        // the warning is logged too
+        ini_set('error_log', '/dev/null');
+
+        $response = $this->post('/v1/domains/ours.it/transfer/approve', ['authinfo' => 'GIVEN12345678901']);
+
+        $this->assertSame(200, $response->getStatusCode());
+        $body = json_decode((string) $response->getBody(), true);
+        $this->assertTrue($body['approve']);
+        $this->assertCount(1, $body['warnings']);
+        $this->assertStringContainsString("local copy of domain 'ours.it'", $body['warnings'][0]);
+        $this->assertSame(0, (int) R::getCell('SELECT COUNT(*) FROM transfers'));
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('answers')]

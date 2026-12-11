@@ -127,6 +127,7 @@ class PollProcessor
     foreach ($messages as $msg) {
       switch ($msg['type']) {
         case "serverApprovedTransfer":
+        case "clientApprovedTransfer":
           // acID is the *acting* client: per RFC 5731 the registrar that
           // approved the transfer, i.e. the losing one. So acID being us means
           // the domain left us; anything else means it came to us
@@ -138,9 +139,6 @@ class PollProcessor
           break;
         case "clientRejectedTransfer":
           $transferInRejected[$msg['domain']] = $msg;
-          break;
-        case "clientApprovedTransfer":
-          $transferIn[$msg['domain']] = $msg;
           break;
         case "clientCancelledTransfer":
         case "serverCancelledTransfer":
@@ -168,17 +166,8 @@ class PollProcessor
     foreach ($transferOut as $transfer) {
       $log[] = "handling '{$transfer['domain']}' (transfer-out)";
 
-      if ($this->domain->loadDB($transfer['domain'], Scope::operator(1))) {
-        $cancelled = DomainService::cancelScheduledDeletion($transfer['domain']);
-        if ($cancelled !== []) {
-          $log[] = "  scheduled deletion cancelled (task {$cancelled['task_id']})";
-        }
-        if ( ! $this->domain->deleteDomainDB($transfer['domain'], Scope::operator(1), $cancelled)) {
-          $log[] = "  couldn't deactivate domain locally: " . $this->domain->getError();
-        }
-      } else {
-        $log[] = "  domain not found locally, nothing to deactivate";
-      }
+      $left = DomainService::deactivateTransferredOut($this->domain, $transfer['domain'], Scope::operator(1));
+      array_push($log, ...$left['log']);
 
       R::exec("UPDATE messages SET archived_time = NOW() WHERE id = ?", [$transfer['id']]);
     }

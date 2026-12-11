@@ -802,18 +802,26 @@ foreach (['approve', 'reject', 'cancel'] as $transferAction) {
         }
 
         try {
-            $result = EppSession::run(function ($nic) use ($name, $authinfo, $method) {
+            $result = EppSession::run(function ($nic) use ($name, $authinfo, $method, $scope) {
                 $domain = new Domain($nic);
                 if ( ! $domain->$method($name, $authinfo)) {
                     return ['ok' => false, 'error' => $domain->getError()];
                 }
+                $warnings = [];
                 // a cancelled request stays as the record that we wanted the domain
                 if ($method === 'transferCancel') {
                     R::exec("UPDATE transfers SET status = 'cancelled' WHERE domain = ?", [$name]);
                 } else {
                     R::exec("DELETE FROM transfers WHERE domain = ?", [$name]);
                 }
-                return ['ok' => true];
+                // an approved domain has left us
+                if ($method === 'transferApprove') {
+                    $left = DomainService::deactivateTransferredOut($domain, $name, $scope);
+                    if ($left['error'] !== null) {
+                        $warnings[] = Warnings::localWrite("domain '{$name}'", $left['error']);
+                    }
+                }
+                return ['ok' => true, 'warnings' => $warnings];
             }, $debug);
         } catch (\RuntimeException $e) {
             return Json::response($response, ['error' => $e->getMessage()], 502);
@@ -827,6 +835,6 @@ foreach (['approve', 'reject', 'cancel'] as $transferAction) {
             DomainService::recordTransferAnswer($name, $transferAction, $scope->userId);
         }
 
-        return Json::response($response, [$transferAction => true, 'domain' => $name]);
+        return Json::response($response, [$transferAction => true, 'domain' => $name] + Warnings::field($result['warnings']));
     });
 }

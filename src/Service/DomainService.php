@@ -159,6 +159,31 @@ final class DomainService
     }
 
     /**
+     * A domain that left us: cancel its scheduled deletion, then deactivate it
+     * locally. A name that is not stored, or already inactive, has nothing to
+     * deactivate (loadDB() would find an inactive row all the same).
+     *
+     * @return array{log: string[], error: ?string} the error is a local
+     *         failure only; the registry has already let the domain go
+     */
+    public static function deactivateTransferredOut(Domain $domain, string $name, Scope $scope): array {
+        if ((int) R::getCell('SELECT active FROM domains WHERE domain = ?', [$name]) !== 1) {
+            return ['log' => ['  domain not active locally, nothing to deactivate'], 'error' => null];
+        }
+
+        $log = [];
+        $cancelled = self::cancelScheduledDeletion($name);
+        if ($cancelled !== []) {
+            $log[] = "  scheduled deletion cancelled (task {$cancelled['task_id']})";
+        }
+        if ( ! $domain->deleteDomainDB($name, $scope, $cancelled)) {
+            $log[] = "  couldn't deactivate domain locally: " . $domain->getError();
+            return ['log' => $log, 'error' => $domain->getError()];
+        }
+        return ['log' => $log, 'error' => null];
+    }
+
+    /**
      * Record a transfer-in request as pending, for PollProcessor to complete.
      * With a registrant it is a trade, belonging to that registrant's
      * reseller; without, a plain transfer, belonging to the requester's.

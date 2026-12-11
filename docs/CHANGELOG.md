@@ -3,14 +3,23 @@
 ## Version 7.1.4
 Domain sync reports only what it changed, `domain update` can add and
 remove DS records, names below a region or province are no longer refused,
-a transfer-out can be approved or rejected without its authinfo, and a PHP
-without working curl is named as the cause. No schema change.
+a transfer-out can be approved or rejected without its authinfo and an
+approved one leaves our domains, and a PHP without working curl is named as
+the cause. No schema change.
 
 - `POST /v1/domains/{name}/transfer/approve|reject` and
   `domain transfer approve|reject` no longer need the authinfo: without one,
   it is read from the registry, which tells it to the sponsor. A failed read
   is reported as the error. A request still needs it. Both answers are
   recorded in the history as `{"domain", "transfer": "approved"|"rejected"}`.
+  An approval also deactivates the domain locally, cancelling a scheduled
+  deletion. If that local step fails, the answer stays a success with a
+  `warnings` entry (the CLI prints a warning).
+- A `clientApprovedTransfer` poll message for a domain we approved (its `acID`
+  is our registrar tag) deactivates the domain, as `serverApprovedTransfer`
+  already did, instead of being taken for a transfer-in. A message not yet
+  archived is handled on the next poll run; for a domain already deactivated
+  or not stored, it is just archived.
 - Creating or transferring a domain no longer refuses a name with more than
   two labels (such as `respect.bz.it`, under the registry's geographic
   structure) or with non-Latin letters. A name not ending in `.it`, one that

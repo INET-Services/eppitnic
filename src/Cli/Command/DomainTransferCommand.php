@@ -113,7 +113,7 @@ final class DomainTransferCommand extends Command
                 }
 
                 if ( ! $dryRun) {
-                    $this->recordLocally($operation, $name, $registrants[$name], $scope, $authinfo);
+                    $this->recordLocally($operation, $name, $registrants[$name], $scope, $authinfo, $domain);
                 }
 
                 $this->record("{$name} transfer {$operation} accepted",
@@ -127,10 +127,10 @@ final class DomainTransferCommand extends Command
     /**
      * Keep `transfers` in step: a request creates the pending row PollProcessor
      * acts on, approve and reject settle someone else's claim, clear it and
-     * are logged. Cancel keeps the row, as `cancelled` -- the record that we
-     * wanted the domain.
+     * are logged, and an approved domain is deactivated. Cancel keeps the row,
+     * as `cancelled` -- the record that we wanted the domain.
      */
-    private function recordLocally(string $operation, string $name, string $registrant, Scope $scope, string $authinfo): void {
+    private function recordLocally(string $operation, string $name, string $registrant, Scope $scope, string $authinfo, Domain $domain): void {
         if ($operation === 'request') {
             DomainService::recordTransferRequest($name, $registrant === '' ? null : $registrant, $scope->resellerId, [], $authinfo);
             // what the reseller's daily quota counts, as the API writes it
@@ -143,6 +143,13 @@ final class DomainTransferCommand extends Command
         } elseif ($operation === 'approve' || $operation === 'reject') {
             R::exec("DELETE FROM transfers WHERE domain = ?", [$name]);
             DomainService::recordTransferAnswer($name, $operation, $scope->userId);
+        }
+
+        if ($operation === 'approve') {
+            $left = DomainService::deactivateTransferredOut($domain, $name, Scope::operator($scope->userId));
+            if ($left['error'] !== null) {
+                $this->warn("{$name}: approved at the registry, but not deactivated locally: {$left['error']}");
+            }
         }
     }
 }
