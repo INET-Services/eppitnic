@@ -65,7 +65,8 @@ final class DomainTransferCommand extends Command
         }
 
         // a request is the one operation the registry will not accept without
-        // it; the others authorise against a domain we already sponsor
+        // it; the others authorise against a domain we already sponsor, and
+        // approve/reject fetch its authinfo when none is given
         if ($operation === 'request') {
             foreach ($targets as $name => $authinfo) {
                 if ($authinfo === '') {
@@ -125,9 +126,9 @@ final class DomainTransferCommand extends Command
 
     /**
      * Keep `transfers` in step: a request creates the pending row PollProcessor
-     * acts on, approve and reject settle someone else's claim and clear it.
-     * Cancel keeps the row, as `cancelled` -- the record that we wanted the
-     * domain.
+     * acts on, approve and reject settle someone else's claim, clear it and
+     * are logged. Cancel keeps the row, as `cancelled` -- the record that we
+     * wanted the domain.
      */
     private function recordLocally(string $operation, string $name, string $registrant, Scope $scope, string $authinfo): void {
         if ($operation === 'request') {
@@ -141,6 +142,7 @@ final class DomainTransferCommand extends Command
             R::exec("UPDATE transfers SET status = 'cancelled' WHERE domain = ?", [$name]);
         } elseif ($operation === 'approve' || $operation === 'reject') {
             R::exec("DELETE FROM transfers WHERE domain = ?", [$name]);
+            DomainService::recordTransferAnswer($name, $operation, $scope->userId);
         }
     }
 }

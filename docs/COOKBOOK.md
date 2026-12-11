@@ -244,8 +244,8 @@ $domain->updateRegistrant();
 $domain = new Domain($nic);
 
 $domain->transfer('example.it', '<AUTHINFO>');         // claim it
-$domain->transferApprove('example.it', '<AUTHINFO>');  // agree to someone's claim
-$domain->transferReject('example.it', '<AUTHINFO>');
+$domain->transferApprove('example.it');               // agree to someone's claim
+$domain->transferReject('example.it');                 // authinfo: fetched if omitted
 $domain->transferCancel('example.it', '<AUTHINFO>');   // withdraw your own
 $domain->transferStatus('example.it', '<AUTHINFO>');   // then get('trStatus')
 ```

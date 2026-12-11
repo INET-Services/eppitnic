@@ -1126,22 +1126,38 @@ class Domain extends AbstractObject
    * approve domain transfer to another registrar
    *
    * @param string $domain domain to operate on
-   * @param string $authinfo domain authinfo code
+   * @param string $authinfo domain authinfo code (empty: the registry's own)
    * @return bool status
    */
-  public function transferApprove(string $domain, string $authinfo): bool {
-    return $this->transfer($domain, $authinfo, "", "", "approve");
+  public function transferApprove(string $domain, string $authinfo = ''): bool {
+    return $this->transferAnswer($domain, $authinfo, "approve");
   }
 
   /**
    * reject domain transfer to another registrar
    *
    * @param string $domain domain to operate on
-   * @param string $authinfo domain authinfo code
+   * @param string $authinfo domain authinfo code (empty: the registry's own)
    * @return bool status
    */
-  public function transferReject(string $domain, string $authinfo): bool {
-    return $this->transfer($domain, $authinfo, "", "", "reject");
+  public function transferReject(string $domain, string $authinfo = ''): bool {
+    return $this->transferAnswer($domain, $authinfo, "reject");
+  }
+
+  /**
+   * answer a transfer-out; we sponsor the domain, so its info carries the
+   * authinfo when the caller has none
+   */
+  private function transferAnswer(string $domain, string $authinfo, string $operation): bool {
+    if ($authinfo === "") {
+      $info = new self($this->client);
+      if ( ! $info->fetch($domain)) {
+        $this->setError($info->getError());
+        return FALSE;
+      }
+      $authinfo = (string)$info->authinfo;
+    }
+    return $this->transfer($domain, $authinfo, "", "", $operation);
   }
 
   /**

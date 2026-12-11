@@ -823,6 +823,10 @@ foreach (['approve', 'reject', 'cancel'] as $transferAction) {
             return Json::response($response, ['error' => $result['error']], 400);
         }
 
+        if ($transferAction !== 'cancel') {
+            DomainService::recordTransferAnswer($name, $transferAction, $scope->userId);
+        }
+
         return Json::response($response, [$transferAction => true, 'domain' => $name]);
     });
 }

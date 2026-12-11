@@ -202,6 +202,17 @@ final class DomainService
     }
 
     /**
+     * The history entry for answering a transfer-out ('approve' or 'reject'),
+     * kept against the domain's row.
+     */
+    public static function recordTransferAnswer(string $name, string $operation, ?int $userId): void {
+        History::record('domains', (int) R::getCell('SELECT id FROM domains WHERE domain = ?', [$name]), 'update', [
+            'domain'   => $name,
+            'transfer' => $operation === 'approve' ? 'approved' : 'rejected',
+        ], $userId);
+    }
+
+    /**
      * Copy domains the registry already holds into the local database, along
      * with their registrant contacts.
      *

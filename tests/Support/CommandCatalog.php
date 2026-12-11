@@ -475,6 +475,13 @@ final class CommandCatalog
                 return $d;
             },
 
+            'domain-transfer-reject' => function (Client $nic, FakeTransport $t): object {
+                $t->queue(self::OK_RESPONSE);
+                $d = new Domain($nic);
+                $d->transferReject('example-one.it', 'AUTHINFO12345678');
+                return $d;
+            },
+
             'domain-transfer-query' => function (Client $nic, FakeTransport $t): object {
                 $t->queue(self::TRANSFER_QUERY_RESPONSE);
                 $d = new Domain($nic);

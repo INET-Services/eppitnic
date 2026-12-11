@@ -16,7 +16,8 @@ use Slim\Psr7\Factory\ServerRequestFactory;
 
 /**
  * POST /v1/domains/{name}/transfer is a plain transfer, or a transfer-trade
- * with a registrant, and .../restore talks to the epp.server_deleted host.
+ * with a registrant, .../transfer/approve|reject answer a transfer-out, and
+ * .../restore talks to the epp.server_deleted host.
  */
 // domain.php declares functions: each test loads it in a process of its own
 #[\PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses]
@@ -194,6 +195,78 @@ final class DomainTransferRestoreRouteTest extends EppTestCase
         $sent = $this->byServer[array_key_first($this->byServer)]->requests;
         $this->assertStringContainsString('<domain:pw>SECRET1234567890</domain:pw>', implode('', $sent));
         $this->assertSame('cancelled', R::getCell('SELECT status FROM transfers'));
+    }
+
+    /** the registry session of an answer: login, the domain's info, the answer, logout */
+    private function sponsoredDomain(): void {
+        Client::useTransportFactory(function (string $server): FakeTransport {
+            $t = new FakeTransport();
+            $t->queue(CommandCatalog::GREETING_RESPONSE);
+            $t->queue(CommandCatalog::OK_RESPONSE);
+            $t->queue(CommandCatalog::DOMAIN_INFO_RESPONSE);
+            $t->queueAll(CommandCatalog::OK_RESPONSE, 2);
+            return $this->byServer[$server] = $t;
+        });
+    }
+
+    public static function answers(): array {
+        return ['approve' => ['approve', 'approved'], 'reject' => ['reject', 'rejected']];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('answers')]
+    public function testAnAnswerWithoutAuthinfoSendsTheRegistrysOwnAndIsRecorded(string $action, string $recorded): void {
+        $this->sponsoredDomain();
+        R::exec("INSERT INTO transfers (reseller_id, domain, status) VALUES (2, 'ours.it', 'pending')");
+
+        $response = $this->post("/v1/domains/ours.it/transfer/{$action}");
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame([$action => true, 'domain' => 'ours.it'], json_decode((string) $response->getBody(), true));
+        $this->assertStringContainsString("<transfer op=\"{$action}\">", $this->lastSession());
+        $this->assertStringContainsString('<domain:pw>AUTHINFO12345678</domain:pw>', $this->lastSession());
+        $this->assertSame(0, (int) R::getCell('SELECT COUNT(*) FROM transfers'));
+
+        $rows = R::getAll('SELECT user_id, object, object_id, action, data FROM history');
+        $this->assertCount(1, $rows);
+        $this->assertSame([4, 'domains', 1, 'update'], [(int) $rows[0]['user_id'], $rows[0]['object'], (int) $rows[0]['object_id'], $rows[0]['action']]);
+        $this->assertSame(['domain' => 'ours.it', 'transfer' => $recorded], json_decode($rows[0]['data'], true));
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('answers')]
+    public function testAnAnswerPrefersTheAuthinfoItIsGiven(string $action): void {
+        $response = $this->post("/v1/domains/ours.it/transfer/{$action}", ['authinfo' => 'GIVEN12345678901']);
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertStringContainsString('<domain:pw>GIVEN12345678901</domain:pw>', $this->lastSession());
+        $this->assertStringNotContainsString('<domain:info', $this->lastSession());
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('answers')]
+    public function testAnAnswerWhoseReadFailsIs400WithItsErrorAndRecordsNothing(string $action): void {
+        Client::useTransportFactory(function (string $server): FakeTransport {
+            $t = new FakeTransport();
+            $t->queue(CommandCatalog::GREETING_RESPONSE);
+            $t->queue(CommandCatalog::OK_RESPONSE);
+            $t->queue(CommandCatalog::loginRefusal('2303', 'Object does not exist', '', 'gone'));
+            $t->queue(CommandCatalog::OK_RESPONSE);
+            return $this->byServer[$server] = $t;
+        });
+
+        $response = $this->post("/v1/domains/ours.it/transfer/{$action}");
+
+        $this->assertSame(400, $response->getStatusCode());
+        $this->assertStringContainsString('2303', json_decode((string) $response->getBody(), true)['error']);
+        $this->assertStringNotContainsString('<transfer', $this->lastSession());
+        $this->assertSame(0, (int) R::getCell('SELECT COUNT(*) FROM history'));
+    }
+
+    public function testACancelIsNotRecordedInTheHistory(): void {
+        $this->post('/v1/domains/new.it/transfer', ['authinfo' => 'SECRET1234567890']);
+        R::exec('DELETE FROM history');
+
+        $this->post('/v1/domains/new.it/transfer/cancel');
+
+        $this->assertSame(0, (int) R::getCell('SELECT COUNT(*) FROM history'));
     }
 
     public function testCancelPrefersTheAuthinfoItIsGiven(): void {
