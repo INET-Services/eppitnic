@@ -4,8 +4,9 @@
 Domain sync reports only what it changed, `domain update` can add and
 remove DS records, names below a region or province are no longer refused,
 a transfer-out can be approved or rejected without its authinfo and an
-approved one leaves our domains, and a PHP without working curl is named as
-the cause. No schema change.
+approved one leaves our domains, a PHP without working curl is named as
+the cause, and `poll process` archives what nobody dealt with in a year. No
+schema change.
 
 - `POST /v1/domains/{name}/transfer/approve|reject` and
   `domain transfer approve|reject` no longer need the authinfo: without one,
@@ -47,6 +48,12 @@ the cause. No schema change.
   PHP's configuration`; CLI commands print the same.
   The CLI and PHP-FPM can have different `php.ini` files. PowerDNS and FIDO
   metadata fetches report it as their fetch error.
+- `poll process` archives every poll message left unarchived for more than 365
+  days (by `created_time`), before it talks to the registry, so also while
+  that is unreachable. It prints `archived N message(s) left unarchived for
+  more than 365 days` when it did. `archived_user_id` stays null: no user did
+  it. Everything younger stays in the queue until someone archives it, a
+  `pendingTransfer` request for one of our domains included.
 
 ## Version 7.1.3
 The name and organisation of a contact can change their upper and lower case,

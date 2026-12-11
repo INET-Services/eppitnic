@@ -3,6 +3,7 @@
 namespace Eppitnic\Tests\Cli;
 
 use Eppitnic\Cli\Command\PollProcessCommand;
+use Eppitnic\Cli\SessionError;
 use Eppitnic\Cli\UsageError;
 use Eppitnic\Config;
 use Eppitnic\Service\Notifier;
@@ -145,5 +146,67 @@ final class PollProcessCommandTest extends EppTestCase
         $this->runAgainstAnEmptyQueue();
 
         $this->assertSame([], FakeMailer::$sent, 'a message from before this run must not be re-notified');
+    }
+
+    private function enable(): void {
+        Config::loadForTesting(static::SETTINGS + [
+            'poll_process' => ['enabled' => true, 'frequency_minutes' => 5, 'last_run_at' => null],
+        ]);
+    }
+
+    private function insertMessage(int $daysOld): int {
+        $created = gmdate('Y-m-d H:i:s', strtotime(R::getCell('SELECT CURRENT_TIMESTAMP') . ' UTC') - $daysOld * 86400);
+        R::exec("INSERT INTO messages (type, domain, data, created_time) VALUES ('x', 'a.it', '', ?)", [$created]);
+        return (int) R::getInsertID();
+    }
+
+    public function testAMessageLeftForMoreThanAYearIsArchivedAndReported(): void {
+        $this->enable();
+        $old = $this->insertMessage(366);
+        $young = $this->insertMessage(364);
+
+        $output = $this->runAgainstAnEmptyQueue();
+
+        $this->assertStringContainsString('archived 1 message(s) left unarchived for more than 365 days', $output);
+        $this->assertNotNull(R::getCell('SELECT archived_time FROM messages WHERE id = ?', [$old]));
+        $this->assertNull(R::getCell('SELECT archived_time FROM messages WHERE id = ?', [$young]));
+    }
+
+    public function testNothingToArchiveIsNotReported(): void {
+        $this->enable();
+        $this->insertMessage(364);
+
+        $output = $this->runAgainstAnEmptyQueue();
+
+        $this->assertStringNotContainsString('left unarchived', $output);
+    }
+
+    public function testTheArchivingHappensWithTheRegistryUnreachable(): void {
+        $this->enable();
+        $old = $this->insertMessage(400);
+
+        $command = new PollProcessCommand([]);
+        $command->useErrorStream(fopen('php://memory', 'w+'));
+        $this->nic->setTransport(new FakeTransport()); // nothing queued: no session
+        $command->useClient($this->nic);
+
+        ob_start();
+        try {
+            $command->run();
+            $this->fail('the registry was expected to be unreachable');
+        } catch (SessionError) {
+        } finally {
+            ob_end_clean();
+        }
+
+        $this->assertNotNull(R::getCell('SELECT archived_time FROM messages WHERE id = ?', [$old]));
+    }
+
+    public function testDisabledArchivesNothing(): void {
+        $old = $this->insertMessage(400);
+
+        $this->capture(fn() => (new PollProcessCommand([]))->run());
+
+        $this->assertNull(R::getCell('SELECT archived_time FROM messages WHERE id = ?', [$old]));
     }
 }

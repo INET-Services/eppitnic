@@ -17,7 +17,8 @@ use RedBeanPHP\R;
  * asks. A no-op while `poll_process.enabled` is off -- see
  * `config poll-process-set enabled true`; off is a real foot-gun (the
  * registry password stops rotating), but the operator's call to make.
- * Every message this run actually drains also goes through
+ * It first archives the messages left unarchived for over a year, registry
+ * reachable or not. Every message this run actually drains also goes through
  * Notifier::notifyPoll() (see `smtp`'s own `enabled` gate).
  *
  *   0-59/5 * * * *  /path/to/bin/eppitnic poll process >> /var/log/eppitnic/poll-queue.log 2>&1
@@ -52,6 +53,13 @@ final class PollProcessCommand extends Command
                 '--dry-run does not apply to poll process: what it would send depends on'
                 . ' what the queue holds, which only the registry can say'
             );
+        }
+
+        // before the session, so it happens with the registry unreachable too
+        $stale = PollProcessor::archiveStale();
+        if ($stale > 0) {
+            $this->line("archived {$stale} message(s) left unarchived for more than "
+                . PollProcessor::ARCHIVE_AFTER_DAYS . ' days');
         }
 
         // watermarked, not "unarchived": a drained message is ack'd-and-

@@ -475,7 +475,8 @@ is also an ordinary command you can run by hand at any time, due or not.
 Drains the registry's message queue into `messages`, reconciles domain
 transfer state, then rotates the registry password if a reminder asked for
 it. `--no-rotate` and `--no-transfers` skip a step on a manual run; it never
-prompts.
+prompts. Before anything else it archives the messages left unarchived for
+more than 365 days; younger ones stay for a user to archive.
 
 ```bash
 bin/eppitnic config poll-process-set enabled false

@@ -65,6 +65,9 @@ class PollProcessor
   private const MAX_UPDATE_ATTEMPTS = 4;
   private const RETRY_AFTER_SECONDS = 1200;
 
+  /** messages unarchived for longer than this are archived by `poll process` */
+  public const ARCHIVE_AFTER_DAYS = 365;
+
   protected $client;
   protected $domain;
   protected $contact;
@@ -73,6 +76,24 @@ class PollProcessor
     $this->client  = $client;
     $this->domain  = new Domain($client);
     $this->contact = new Contact($client);
+  }
+
+  /**
+   * Archive every message that has stayed unarchived for more than
+   * ARCHIVE_AFTER_DAYS; archived_user_id stays NULL, no user did it.
+   * Needs no registry session.
+   *
+   * @return int messages archived
+   */
+  public static function archiveStale(): int {
+    // the database's clock on both ends (see LoginRateLimit::cutoff())
+    $now = (string) R::getCell('SELECT CURRENT_TIMESTAMP');
+    $cutoff = gmdate('Y-m-d H:i:s', strtotime("{$now} UTC") - self::ARCHIVE_AFTER_DAYS * 86400);
+
+    return (int) R::exec(
+      'UPDATE messages SET archived_time = :now WHERE archived_time IS NULL AND created_time < :cutoff',
+      [':now' => $now, ':cutoff' => $cutoff]
+    );
   }
 
   /**
