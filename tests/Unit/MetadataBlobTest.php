@@ -85,8 +85,10 @@ final class MetadataBlobTest extends TestCase
     public function testAnIntermediateInTheChainIsFollowed(): void {
         $intermediate = TestPki::intermediate($this->root);
         $signer = TestPki::signer($intermediate);
+        // a certificate is valid from the whole second it was issued in
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
 
-        $blob = MetadataBlob::verify($this->jwt($this->payload(), $signer, [$signer, $intermediate]), $this->root['pem'], $this->now);
+        $blob = MetadataBlob::verify($this->jwt($this->payload(), $signer, [$signer, $intermediate]), $this->root['pem'], $now);
 
         $this->assertSame(7, $blob->serial);
     }

@@ -141,20 +141,22 @@ final class Validate
     }
 
     /**
-     * basic .it domain name shape check -- not a full validator, just enough
-     * to reject obvious garbage before it reaches the registry. Takes the name
-     * in any form Idn::domain() accepts: Unicode or xn--, any case.
+     * What eppitnic needs of a .it name (Unicode or xn--, any case): LDH labels
+     * once punycoded, and one spelling. The registry decides which names are
+     * assignable, e.g. name.bz.it.
      */
     public static function isDomain(string $domain): bool {
         $name = Idn::domain($domain);
         $labels = explode('.', $name);
+        $ace = Idn::ace($name);
 
-        return count($labels) === 2
-            && $labels[1] === 'it'
+        return count($labels) >= 2
+            && end($labels) === 'it'
             && Idn::validate($name) === null
-            && preg_match('/^[\p{Latin}0-9-]+$/u', $labels[0]) === 1
+            // the name reaches DNS and PowerDNS API URLs: nothing but LDH
+            && preg_match('/^[a-z0-9-]+(\.[a-z0-9-]+)+$/D', $ace) === 1
             // UTS #46 would remap the name, so two spellings would be one name
-            && Idn::normalize(Idn::ace($name)) === $name;
+            && Idn::normalize($ace) === $name;
     }
 
     // -----------------------------------------------------------------

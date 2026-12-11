@@ -137,9 +137,10 @@ final class ConfigPasskeysCommandTest extends PasskeyCliTestCase
         [, $output] = $this->config([]);
         $this->assertStringContainsString('metadata:      missing', $output);
 
-        $this->metadata([], [], '2026-12-01', 42);
+        $next = date('Y-m-d', time() + 20 * 86400);
+        $this->metadata([], [], $next, 42);
         [, $output] = $this->config([]);
-        $this->assertStringContainsString('metadata:      ok, serial 42, next update 2026-12-01', $output);
+        $this->assertStringContainsString("metadata:      ok, serial 42, next update {$next}", $output);
         $this->assertSame('ok', json_decode($this->config(['--json'])[1], true)[0]['metadata']['state']);
     }
 

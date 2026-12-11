@@ -187,10 +187,31 @@ final class DomainCreateRouteTest extends EppTestCase
 
     public static function notItDomains(): array {
         return [
-            'Cyrillic'     => ['пример.it'],
-            'Greek'        => ['Σάσα.it'],
-            'three labels' => ['www.sesamstraße.it'],
-            'another TLD'  => ['sesamstraße.com'],
+            'another TLD'        => ['sesamstraße.com'],
+            'invalid punycode'   => ['xn--zz.it'],
+            'full-width Latin'   => ['ｓｅｓａｍ.it'],
+            'empty label'        => ['ex..it'],
+            'underscore'         => ['ex_ample.it'],
+            'slash'              => ['a/b.it'],
+            'NUL'                => ["a\0b.it"],
+        ];
+    }
+
+    /** the registry decides which names it assigns, not validation */
+    #[DataProvider('moreLabelsOrScripts')]
+    public function testANameTheRegistryMayAssignIsNotRefusedByValidation(string $given): void {
+        $response = $this->post(['domain' => $given, 'registrant' => 'MINE1234MINE5678', 'ns' => ['ns1.example.it', 'ns2.example.it']]);
+
+        $this->assertSame(201, $response->getStatusCode());
+        $this->assertStringContainsString("<domain:name>{$given}</domain:name>", $this->sent());
+        $this->assertSame([$given], R::getCol('SELECT domain FROM domains WHERE reseller_id = 2'));
+    }
+
+    public static function moreLabelsOrScripts(): array {
+        return [
+            'below a province' => ['respect.bz.it'],
+            'below a name'     => ['www.sesamstraße.it'],
+            'Cyrillic'         => ['пример.it'],
         ];
     }
 

@@ -2,9 +2,16 @@
 
 ## Version 7.1.4
 Domain sync reports only what it changed, `domain update` can add and
-remove DS records, and a PHP without working curl is named as the cause. No
-schema change.
+remove DS records, names below a region or province are no longer refused,
+and a PHP without working curl is named as the cause. No schema change.
 
+- Creating or transferring a domain no longer refuses a name with more than
+  two labels (such as `respect.bz.it`, under the registry's geographic
+  structure) or with non-Latin letters. A name not ending in `.it`, one that
+  cannot be punycode-encoded, one UTS #46 would map to another name and one
+  with a character that cannot appear in a DNS name (space, `_`, `/`, `?`,
+  control characters) are still refused; the registry decides which other
+  names can be registered.
 - `domain update` takes `--add-ds='KEYTAG:ALGORITHM:DIGESTTYPE:DIGEST'`
   (several records separated by `;`) and `--rem-ds=DIGEST` (several separated
   by `:`). Removals are applied first, so a key rollover fits the two DS

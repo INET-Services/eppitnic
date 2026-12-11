@@ -7,8 +7,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Validate::isDomain(): a .it name of one label, in Unicode or punycode, in
- * any case. The registry stays the judge of its exact character set.
+ * Validate::isDomain(): a .it name that can be punycode-encoded and has one
+ * spelling, in Unicode or punycode, in any case. Which labels and characters
+ * the registry assigns is left to it.
  */
 final class ValidateDomainTest extends TestCase
 {
@@ -34,6 +35,16 @@ final class ValidateDomainTest extends TestCase
             'umlaut'                      => ['bäckerei-gasser.it'],
             'punycode'                    => ['xn--sesamstrae-e4a.it'],
             'upper-case punycode'         => ['XN--CITT-3NA.IT'],
+            'below a province'            => ['respect.bz.it'],
+            'province, upper case'        => ['name.BZ.it'],
+            'below a name with umlaut'    => ['name.südtirol.it'],
+            'below a punycode name'       => ['name.xn--sdtirol-n2a.it'],
+            'three labels'                => ['sub.example.it'],
+            'three labels, IDN'           => ['www.città.it'],
+            'four labels'                 => ['a.b.example.it'],
+            'Cyrillic'                    => ['пример.it'],
+            'Han'                         => ['日本.it'],
+            'punycode of a Cyrillic name' => ['xn--e1afmkfd.it'],
         ];
     }
 
@@ -47,24 +58,34 @@ final class ValidateDomainTest extends TestCase
             'empty'                       => [''],
             'no label'                    => ['.it'],
             'another TLD'                 => ['example.com'],
+            'another TLD, three labels'   => ['www.example.it.com'],
+            'TLD only'                    => ['it'],
+            'TLD is not last'             => ['example.it.de'],
             'no TLD'                      => ['example'],
-            'three labels'                => ['www.example.it'],
-            'three labels, IDN'           => ['www.città.it'],
             'empty label'                 => ['ex..it'],
             'leading hyphen'              => ['-example.it'],
             'trailing hyphen'             => ['example-.it'],
             'label of 64'                 => [str_repeat('a', 64) . '.it'],
             'underscore'                  => ['ex_ample.it'],
             'space'                       => ['ex ample.it'],
-            'Cyrillic'                    => ['пример.it'],
-            'Cyrillic look-alike of a'    => ["\u{0430}pple.it"],
-            'Greek'                       => ['σασ.it'],
-            'Han'                         => ['日本.it'],
-            'emoji'                       => ['😀.it'],
+            'slash'                       => ['a/b.it'],
+            'question mark, three labels' => ['a?b.bz.it'],
+            'NUL'                         => ["a\0b.it"],
+            'NUL, three labels'           => ["a.b\0c.it"],
+            'tab'                         => ["a\tb.it"],
+            'newline'                     => ["a\nb.it"],
+            'percent'                     => ['a%2fb.it'],
+            'hash'                        => ['a#b.it'],
+            'XML special'                 => ['a<b&c.it'],
             'full-width Latin'            => ['ｓｅｓａｍ.it'],
+            'full-width, three labels'   => ['ｓｅｓａｍ.bz.it'],
+            'full-width, first of three' => ['ｓｕｂ.example.it'],
             'ligature'                    => ['ﬁsh.it'],
             'invalid punycode'            => ['xn--zz.it'],
-            'punycode of a Cyrillic name' => ['xn--e1afmkfd.it'],
+            'invalid punycode, 3 labels' => ['xn--zz.bz.it'],
+            'empty label, three labels'   => ['a..bz.it'],
+            'leading hyphen, 3 labels'   => ['sub.-example.it'],
+            'label of 64, three labels'   => ['www.' . str_repeat('a', 64) . '.it'],
             'invalid UTF-8'               => ["a\xc3.it"],
         ];
     }
