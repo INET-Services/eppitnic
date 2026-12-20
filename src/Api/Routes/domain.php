@@ -166,29 +166,47 @@ $app->get('/v1/domains/export', function (Request $request, Response $response, 
     ['scope' => $scope] = Auth::actor($request);
 
     $where = ['1 = 1'];
+    $transferWhere = ['1 = 1'];
     $params = [];
     if ( ! $scope->isAdmin()) {
         $where[] = 'd.reseller_id = :reseller_id';
+        $transferWhere[] = 't.reseller_id = :transfer_reseller_id';
         $params[':reseller_id'] = $scope->resellerId;
+        $params[':transfer_reseller_id'] = $scope->resellerId;
     }
+
+    // deleted domains included; transfer-ins, as the list shows them, have no
+    // Active flag and no dates
     $records = R::getAll("
         SELECT
             d.active, d.domain, d.authinfo, d.cr_date, d.ex_date,
-            c.handle, c.org, c.name, c.email
+            c.handle, c.org, c.name, c.email, r.name AS reseller_name
         FROM
             domains d
             LEFT JOIN contacts c ON d.registrant = c.handle
+            LEFT JOIN resellers r ON r.id = d.reseller_id
         WHERE
             " . implode(' AND ', $where) . "
-        ORDER BY d.domain ASC", $params);
+        UNION ALL
+        SELECT
+            NULL, t.domain, t.authinfo, NULL, NULL,
+            c.handle, c.org, c.name, c.email, r.name
+        FROM
+            transfers t
+            LEFT JOIN contacts c ON t.registrant = c.handle
+            LEFT JOIN resellers r ON r.id = t.reseller_id
+        WHERE
+            " . implode(' AND ', $transferWhere) . "
+            AND NOT EXISTS (SELECT 1 FROM domains a WHERE a.domain = t.domain AND a.active = 1)
+        ORDER BY domain ASC", $params);
 
-    $titles = ['Active', 'Domain', 'Auth-Info', 'Created', 'Expires', 'Registrant Handle', 'Registrant Org', 'Registrant Name', 'Registrant Email'];
-    $fields = ['active', 'domain', 'authinfo', 'cr_date', 'ex_date', 'handle', 'org', 'name', 'email'];
+    $titles = ['Active', 'Domain', 'Auth-Info', 'Created', 'Expires', 'Registrant Handle', 'Registrant Org', 'Registrant Name', 'Registrant Email', 'Reseller'];
+    $fields = ['active', 'domain', 'authinfo', 'cr_date', 'ex_date', 'handle', 'org', 'name', 'email', 'reseller_name'];
 
     // Csv::row() rather than a fourth inline copy of the quoting -- it also
     // doubles embedded quotes, which this did not: 'Rossi "Da Bepi" S.r.l.'
     // ended the field early and shifted every following column
-    $csv = Csv::row($titles, ';');
+    $csv = "\u{FEFF}" . Csv::row($titles, ';'); // BOM: Excel reads UTF-8
     foreach ($records as $record) {
         $row = [];
         foreach ($fields as $field) {

@@ -1,5 +1,18 @@
 # Changelog
 
+## Version 7.1.5
+`GET /v1/domains/export` names the reseller, holds the transfer-ins the domain
+list shows, and starts with a UTF-8 BOM. No schema change.
+
+- The export has a last column, `Reseller`, with the name of the domain's
+  reseller.
+- It also holds the transfer-ins that `GET /v1/domains` lists, pending or
+  cancelled, with `Active`, `Created` and `Expires` empty and the authinfo
+  their request was made with. A deleted domain being transferred back has
+  both rows.
+- The file starts with a UTF-8 BOM, so Excel shows umlauts correctly. The CLI
+  `domain export` is unchanged.
+
 ## Version 7.1.4
 Domain sync reports only what it changed, `domain update` can add and
 remove DS records, names below a region or province are no longer refused,
