@@ -194,6 +194,7 @@ final class DebugFileRouteTest extends TestCase
         $app = $this->app();
         $this->request($app, 'PUT', '/v1/debugfile', ['path' => 'epp.log']);
         file_put_contents($this->dir . '/epp.log', "==== START OUTPUT ====\n<hello/>\n");
+        clearstatcache();
 
         $response = $this->request($app, 'GET', '/v1/debugfile/content');
 

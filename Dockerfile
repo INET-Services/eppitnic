@@ -4,6 +4,9 @@
 # for the measurements behind a few choices below that would otherwise look
 # arbitrary.
 
+# The PHP minor version; --build-arg PHP_VERSION=8.6 builds on 8.6.
+ARG PHP_VERSION=8.5
+
 # One stage for the PHP platform, shared by the two below, so that the image
 # resolving the dependencies is the image that will run them. Building in the
 # composer image instead means `composer install` validates composer.json
@@ -11,17 +14,24 @@
 # build fails outright, and --ignore-platform-req would only silence the check
 # until the next extension is added.
 #
-# pdo_mysql and intl are the extensions this base image lacks. pdo_mysql,
-# verified against real usage: the DSN is always mysql: (Config,
-# Setup\DatabaseCredentials) and SchemaInstaller's `SHOW TABLES` is MySQL-only.
+# pdo_mysql and intl are the extensions this base image lacks, and mbstring
+# too where it is no longer built in (PHP 8.6). pdo_mysql, verified against
+# real usage: the DSN is always mysql: (Config, Setup\DatabaseCredentials) and
+# SchemaInstaller's `SHOW TABLES` is MySQL-only.
 # intl formats amounts per region.lc_monetary: musl ships no locale data, ICU
 # does -- icu-data-full, since icu-libs alone brings English only and ICU then
-# quietly falls back to en_US. The alpine images ship no compiler, so
-# $PHPIZE_DEPS and icu-dev go in and come straight back out -- build tooling.
-FROM php:8.5-fpm-alpine AS base
+# quietly falls back to en_US. mbstring is built without mbregex: it is
+# deprecated, would need oniguruma, and nothing here uses it. The alpine
+# images ship no compiler, so $PHPIZE_DEPS and icu-dev go in and come straight
+# back out -- build tooling.
+FROM php:${PHP_VERSION}-fpm-alpine AS base
 RUN apk add --no-cache icu-libs icu-data-full \
     && apk add --no-cache --virtual .build-deps $PHPIZE_DEPS icu-dev \
     && docker-php-ext-install pdo_mysql intl \
+    && if ! php -r 'exit(extension_loaded("mbstring") ? 0 : 1);'; then \
+        docker-php-ext-configure mbstring --disable-mbregex \
+        && docker-php-ext-install mbstring; \
+    fi \
     && apk del .build-deps
 
 FROM base AS builder

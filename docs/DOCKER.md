@@ -202,9 +202,10 @@ docker compose up -d
 ```
 
 `--rmi all` removes every image the compose file references, including the
-`php:8.5-fpm-alpine` and `composer:2` base images, so the next build pulls
-them again. `--no-cache` is what clears BuildKit's layer cache; removing the
-image alone doesn't.
+`php:8.5-fpm-alpine` and `composer:2` base images (the PHP minor version is
+the `PHP_VERSION` build argument), so the next build pulls them again.
+`--no-cache` is what clears BuildKit's layer cache; removing the image alone
+doesn't.
 
 A build from this repository shows no commit or build time under About: the
 build context has no git history and `COMMIT` and `BUILT` are not set. The
@@ -248,12 +249,13 @@ Two differences from the default setup:
   `image "docker.io/library/eppitnic:latest": already exists`. Give any new
   service that uses the image `image: eppitnic` and no `build:`.
 - **Extensions.** The image adds `pdo_mysql` and `intl` to
-  `php:8.5-fpm-alpine`, with ICU's full locale data (`icu-data-full`): musl
-  has no locale data of its own, so amounts are formatted per
-  `region.lc_monetary` through ICU, which also encodes internationalised
-  domain names. Everything else the code uses (`curl`,
-  `dom`, `simplexml`, `mbstring`, `posix`, …) ships with the base image. `xsd/` is left out: nothing reads it
-  at runtime.
+  `php:8.5-fpm-alpine` (`--build-arg PHP_VERSION=8.6` builds on PHP 8.6),
+  with ICU's full locale data (`icu-data-full`): musl has no locale data of
+  its own, so amounts are formatted per `region.lc_monetary` through ICU,
+  which also encodes internationalised domain names. `mbstring` is added too
+  where the base image lacks it (8.6), without `mbregex`. Everything else the
+  code uses (`curl`, `dom`, `simplexml`, `posix`, …) ships with the base
+  image. `xsd/` is left out: nothing reads it at runtime.
 - **Configuration.** As on bare metal (see "Configuration" in
   [INSTALL.md](INSTALL.md)), except `config.php` and the self-test notes live
   outside the image, in `EPPITNIC_CONFIG_DIR` and `EPPITNIC_VAR_DIR`

@@ -2,7 +2,8 @@
 
 ## Version 7.1.5
 `GET /v1/domains/export` names the reseller, holds the transfer-ins the domain
-list shows, and starts with a UTF-8 BOM. No schema change.
+list shows, and starts with a UTF-8 BOM. The code runs on PHP 8.6, and the PHP
+dependencies are updated. No schema change.
 
 - The export has a last column, `Reseller`, with the name of the domain's
   reseller.
@@ -12,6 +13,14 @@ list shows, and starts with a UTF-8 BOM. No schema change.
   both rows.
 - The file starts with a UTF-8 BOM, so Excel shows umlauts correctly. The CLI
   `domain export` is unchanged.
+- PHP 8.6 is supported; 8.2 remains the minimum. The image still uses PHP 8.5
+  by default; `--build-arg PHP_VERSION=8.6` builds it on 8.6, adding `mbstring`
+  there, which the 8.6 base image no longer contains.
+- The PHP dependencies are updated, fixing published security advisories,
+  among them one in Slim where a crafted XML request body could exhaust the
+  server without logging in.
+- The image no longer logs deprecation notices (`error_reporting` as in
+  `php.ini-production`).
 
 ## Version 7.1.4
 Domain sync reports only what it changed, `domain update` can add and

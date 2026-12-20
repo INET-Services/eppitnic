@@ -19,7 +19,11 @@ foreach ($packages as $name => $info) {
     echo "\n", str_repeat('=', 72), "\n";
     echo $name, ' ', $info['version'], ' -- ', implode(', ', $info['license']), "\n";
     echo str_repeat('=', 72), "\n";
-    foreach (glob("$app/vendor/$name/{LICENSE,LICENCE,COPYING}*", GLOB_BRACE) ?: [] as $file) {
+    $files = [];
+    foreach (['LICENSE', 'LICENCE', 'COPYING'] as $stem) {
+        $files = [...$files, ...(glob("$app/vendor/$name/$stem*") ?: [])];
+    }
+    foreach ($files as $file) {
         echo "\n--- ", basename($file), " ---\n", trim((string) file_get_contents($file)), "\n";
     }
 }

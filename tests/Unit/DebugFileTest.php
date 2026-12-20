@@ -33,7 +33,7 @@ final class DebugFileTest extends EppTestCase
 
     protected function tearDown(): void {
         putenv('EPPITNIC_VAR_DIR');
-        foreach ((array) glob($this->dir . '/{,sub/}*.log', GLOB_BRACE) as $file) {
+        foreach ([...glob($this->dir . '/*.log'), ...glob($this->dir . '/sub/*.log')] as $file) {
             @unlink($file);
         }
         @rmdir($this->dir . '/sub');
@@ -153,6 +153,7 @@ final class DebugFileTest extends EppTestCase
     public function testTailReturnsTheLogsEnd(): void {
         DebugFile::set('epp.log', 3);
         file_put_contents($this->dir . '/epp.log', str_repeat('x', DebugFile::TAIL_BYTES) . 'END');
+        clearstatcache();
 
         $tail = DebugFile::tail();
         $this->assertTrue($tail['truncated']);
