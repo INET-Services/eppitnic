@@ -120,26 +120,33 @@ final class Passkeys
     }
 
     /**
-     * Record a sign-in with the key. The counter only moves forward, in the
-     * statement itself, so two sign-ins racing on one key cannot both win.
+     * Record a sign-in with the key. A counter must advance, checked in the
+     * statement, so of two racing uses one wins; keys that stay at 0 have none.
      *
      * @param string|null $ip the client's address
      * @return bool false if the key is gone or its counter has gone ahead of
      *         this assertion's meanwhile
      */
     public static function updateUsage(int $id, WebAuthnAssertion $assertion, ?string $ip): bool {
-        return R::exec(
+        $counts = $assertion->signCount > 0;
+        $values = [
+            ':count' => $assertion->signCount,
+            ':state' => (int) $assertion->backupState,
+            ':now'   => date('Y-m-d H:i:s'),
+            ':ip'    => $ip === null ? null : mb_substr($ip, 0, Validate::PASSKEY_FIELD_MAX_LENGTHS['last_used_ip']),
+            ':id'    => $id,
+        ];
+        if ($counts) {
+            $values[':newest'] = $assertion->signCount;
+        }
+        $changed = R::exec(
             'UPDATE passkeys SET sign_count = :count, backup_state = :state, last_used_at = :now, last_used_ip = :ip
-             WHERE id = :id AND sign_count <= :newest',
-            [
-                ':count'  => $assertion->signCount,
-                ':state'  => (int) $assertion->backupState,
-                ':now'    => date('Y-m-d H:i:s'),
-                ':ip'     => $ip === null ? null : mb_substr($ip, 0, Validate::PASSKEY_FIELD_MAX_LENGTHS['last_used_ip']),
-                ':id'     => $id,
-                ':newest' => $assertion->signCount,
-            ]
-        ) === 1;
+             WHERE id = :id AND ' . ($counts ? 'sign_count < :newest' : 'sign_count = 0'),
+            $values
+        );
+        // MariaDB counts changed rows: a repeat within one second changes none
+        return $changed === 1 || ( ! $counts
+            && (int) R::getCell('SELECT COUNT(*) FROM passkeys WHERE id = :id AND sign_count = 0', [':id' => $id]) === 1);
     }
 
     /**
@@ -153,7 +160,9 @@ final class Passkeys
         if (($error = Validate::maxLength(['name' => $name], Validate::PASSKEY_FIELD_MAX_LENGTHS)) !== null) {
             throw new \InvalidArgumentException($error);
         }
-        return R::exec('UPDATE passkeys SET name = :name WHERE id = :id', [':name' => $name, ':id' => $id]) === 1;
+        R::exec('UPDATE passkeys SET name = :name WHERE id = :id', [':name' => $name, ':id' => $id]);
+        // not the row count: MariaDB gives 0 for the name the key already has
+        return self::find($id) !== null;
     }
 
     public static function delete(int $id): bool {

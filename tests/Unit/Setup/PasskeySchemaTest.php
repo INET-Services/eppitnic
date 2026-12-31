@@ -7,6 +7,7 @@ use Eppitnic\Persistence\AuthenticatorMetadata;
 use Eppitnic\Persistence\PasskeyExists;
 use Eppitnic\Persistence\Passkeys;
 use Eppitnic\Service\MetadataBlob;
+use Eppitnic\Service\WebAuthnAssertion;
 use Eppitnic\Service\WebAuthnChallenges;
 use Eppitnic\Service\WebAuthnRegistration;
 use PDO;
@@ -298,6 +299,22 @@ final class PasskeySchemaTest extends TestCase
         $this->assertSame($binary, Passkeys::findByCredentialId($binary)['credential_id']);
         $this->assertSame('Upper', Passkeys::findByCredentialId('AbC')['name']);
         $this->assertSame('Lower', Passkeys::findByCredentialId('abc')['name']);
+    }
+
+    public function testACounterlessKeyIsUsedTwiceWithinOneSecond(): void {
+        $id = Passkeys::add($this->addUser('first'), $this->registration(), 'Synced');
+        $use = new WebAuthnAssertion(0, true, false, false);
+
+        // start on a fresh second, so both calls write the same values
+        time_sleep_until(time() + 1);
+        $this->assertTrue(Passkeys::updateUsage($id, $use, '192.0.2.1'));
+        $this->assertTrue(Passkeys::updateUsage($id, $use, '192.0.2.1'));
+    }
+
+    public function testRenamingAKeyToItsOwnNameSucceeds(): void {
+        $id = Passkeys::add($this->addUser('first'), $this->registration(), 'Same');
+
+        $this->assertTrue(Passkeys::rename($id, 'Same'));
     }
 
     public function testACredentialIdOf1023BytesIsStoredWhole(): void {

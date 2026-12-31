@@ -1,5 +1,20 @@
 # Changelog
 
+## Version 7.1.6
+Fixes for passkeys and for setting up the authenticator app. No schema change.
+
+- A passkey without a signature counter (synced ones, such as iCloud Keychain
+  or Google Password Manager) can be used twice within one second, for example
+  to sign in and confirm a change. The second use was refused as a counter
+  regression.
+- Of two simultaneous sign-ins with the same non-zero counter, only one is
+  accepted.
+- A passkey registration with a credential id that is malformed or not the
+  key's own has the `reason` `malformed`. `credential_id` only means that the
+  key is already registered.
+- `PUT /v1/users/{id}/totp` answers a wrong code with `400` instead of `401`,
+  which the frontend took for an expired session, logging the user out.
+
 ## Version 7.1.5
 `GET /v1/domains/export` names the reseller, holds the transfer-ins the domain
 list shows, and starts with a UTF-8 BOM. The code runs on PHP 8.6, and the PHP

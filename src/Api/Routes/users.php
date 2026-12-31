@@ -1138,7 +1138,8 @@ $app->put('/v1/users/{id}/totp', function (Request $request, Response $response,
         return Json::response($response, ['error' => 'No pending TOTP setup found'], 400);
     }
     if (empty($totpCode) || !Auth::totpVerify($user[0]['totp_secret_pending'], $totpCode)) {
-        return Json::response($response, ['error' => 'Invalid TOTP code'], 401);
+        // not 401: the frontend reads that as an expired session and logs out
+        return Json::response($response, ['error' => 'Invalid TOTP code'], 400);
     }
 
     R::exec("UPDATE users SET totp_secret = totp_secret_pending, totp_secret_pending = NULL WHERE id = :id", [

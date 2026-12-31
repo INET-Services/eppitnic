@@ -420,7 +420,7 @@ requests from a safe network. Fixed API tokens and remote auth carry
   the account already has a TOTP secret: remove it first with `DELETE`.
 - `PUT /v1/users/{id}/totp` (self, their manager, or admin) — body `{"totp": "123456"}`.
   Verifies against the *pending* secret and, on success, activates it.
-  `400` if there's no pending setup, `401` if the code doesn't verify.
+  `400` if there's no pending setup or the code doesn't verify.
 - `DELETE /v1/users/{id}/totp` (self, their manager, or admin; MFA-verified)
   — clears the active and any pending secret, disabling MFA. For one's own
   account under the requirement `passkey` it takes a `stepup` in the body
@@ -743,13 +743,13 @@ recorded as the security event `passkey_registration_failed`:
 
 | `reason` | Meaning |
 |---|---|
-| `malformed` | the credential or its fields cannot be read, or are too long |
+| `malformed` | the credential or its fields cannot be read or are too long, or the credential id is malformed or not the key's own |
 | `challenge` | the challenge is unknown, spent, expired, for another purpose or user, or not the one the response answers |
 | `type`, `origin`, `cross_origin`, `rp_id_hash` | the client data is of the wrong type, comes from an origin not in `origins`, from another origin's frame, or the key was made for another relying party |
 | `user_presence`, `user_verification` | the key did not report the touch or the PIN/biometrics check |
 | `algorithm`, `signature`, `backup_flags`, `user_handle`, `invalid` | the key uses another algorithm than ES256, EdDSA or RS256, a signature or flag does not verify, or the response is otherwise refused |
 | `attestation` | the attestation statement does not verify |
-| `credential_id` | the credential id is malformed, or the key is already registered |
+| `credential_id` | the key is already registered |
 | `policy` | the key verifies but does not meet the passkey policy |
 | `metadata` | `device_bound` is set and FIDO's metadata is missing or out of date |
 | `limit` | the user already holds 10 keys |

@@ -143,6 +143,17 @@ final class PasskeyEnrollTest extends PasskeyHttpTestCase
 
         $this->assertSame(400, $again->getStatusCode());
         $this->assertSame('This passkey is already registered', self::json($again)['error']);
+        $this->assertSame('credential_id', self::json($again)['reason']);
+        $this->assertSame([], Passkeys::listForUser(5));
+    }
+
+    public function testARawIdThatIsNotTheKeysOwnIsMalformed(): void {
+        $this->requirement('passkey');
+
+        $response = $this->finish(new SoftAuthenticator(), $this->start(), [], ['rawId' => 'someone else']);
+
+        $this->assertSame(400, $response->getStatusCode());
+        $this->assertSame('malformed', self::json($response)['reason']);
         $this->assertSame([], Passkeys::listForUser(5));
     }
 

@@ -205,6 +205,15 @@ final class PasskeysStorageTest extends PasskeyTestCase
 
     public function testUpdateUsageOnAGoneKeyIsFalse(): void {
         $this->assertFalse(Passkeys::updateUsage(999, new WebAuthnAssertion(1, true, false, false), null));
+        $this->assertFalse(Passkeys::updateUsage(999, new WebAuthnAssertion(0, true, false, false), null));
+    }
+
+    public function testACounterOfZeroDoesNotResetACountingKey(): void {
+        $id = Passkeys::add(5, $this->registration(), 'Key');
+        Passkeys::updateUsage($id, new WebAuthnAssertion(4, true, false, false), null);
+
+        $this->assertFalse(Passkeys::updateUsage($id, new WebAuthnAssertion(0, true, false, false), null));
+        $this->assertSame(4, (int) Passkeys::find($id)['sign_count']);
     }
 
     public function testDeleteRemovesOneKey(): void {

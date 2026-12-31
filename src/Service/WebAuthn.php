@@ -84,7 +84,7 @@ final class WebAuthn
         '/authentication required/i'        => WebAuthnFailure::USER_VERIFICATION,
         '/algorithm/i'                      => WebAuthnFailure::ALGORITHM,
         '/signature/i'                      => WebAuthnFailure::SIGNATURE,
-        '/credential id|credential is not/i' => WebAuthnFailure::CREDENTIAL_ID,
+        '/credential id|credential is not/i' => WebAuthnFailure::MALFORMED,
         '/backup/i'                         => WebAuthnFailure::BACKUP_FLAGS,
         '/attestation/i'                    => WebAuthnFailure::ATTESTATION,
     ];
@@ -150,7 +150,7 @@ final class WebAuthn
             $record = AuthenticatorAttestationResponseValidator::create(self::ceremonies($settings)->creationCeremony())
                 ->check($response, $options, $settings['rp_id']);
             if ( ! hash_equals($record->publicKeyCredentialId, $credential->rawId)) {
-                throw new WebAuthnFailure(WebAuthnFailure::CREDENTIAL_ID);
+                throw new WebAuthnFailure(WebAuthnFailure::MALFORMED);
             }
 
             return new WebAuthnRegistration(

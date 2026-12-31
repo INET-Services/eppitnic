@@ -166,6 +166,20 @@ final class UserWriteRulesTest extends TestCase
         $this->assertSame(3, (int) R::getCell("SELECT user_id FROM history WHERE object = 'users' AND object_id = 5 ORDER BY id DESC LIMIT 1"));
     }
 
+    public function testAWrongTotpCodeIsABadRequestAndKeepsThePendingSecret(): void {
+        $app = $this->app();
+        R::exec("UPDATE users SET totp_secret_pending = 'JBSWY3DPEHPK3PXP' WHERE id = 5");
+
+        // not six digits, so it can never be the current code
+        $response = $this->call($app, 'PUT', '/v1/users/5/totp', ['totp' => 'wrong'], 5);
+
+        $this->assertSame(400, $response->getStatusCode());
+        $this->assertSame('Invalid TOTP code', self::json($response)['error']);
+        $row = R::getRow('SELECT totp_secret, totp_secret_pending FROM users WHERE id = 5');
+        $this->assertEmpty($row['totp_secret']);
+        $this->assertSame('JBSWY3DPEHPK3PXP', $row['totp_secret_pending']);
+    }
+
     public function testTotpIsRefusedForAnotherResellersUserAndAColleague(): void {
         $app = $this->app();
 

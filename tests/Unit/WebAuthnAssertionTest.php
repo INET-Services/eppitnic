@@ -205,6 +205,14 @@ final class WebAuthnAssertionTest extends PasskeyTestCase
         $this->assertSame(7, (int) Passkeys::find((int) $row['id'])['sign_count']);
     }
 
+    public function testTheSameCounterWinsOnlyOnce(): void {
+        [$key, $row] = $this->key();
+        $use = new WebAuthnAssertion(7, true, false, false);
+
+        $this->assertTrue(Passkeys::updateUsage((int) $row['id'], $use, '192.0.2.1'));
+        $this->assertFalse(Passkeys::updateUsage((int) $row['id'], $use, '192.0.2.2'));
+    }
+
     // -----------------------------------------------------------------
     // a forged one
     // -----------------------------------------------------------------

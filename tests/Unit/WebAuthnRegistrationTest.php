@@ -169,8 +169,8 @@ final class WebAuthnRegistrationTest extends PasskeyTestCase
             'ES384, which is not offered'     => [['alg' => -35], WebAuthnFailure::ALGORITHM],
             'the retired RS1'                 => [['alg' => -65535], WebAuthnFailure::ALGORITHM],
             'backed up but not eligible'      => [['bs' => true], WebAuthnFailure::BACKUP_FLAGS],
-            'a credential id of 1024 bytes'   => [['credentialId' => 'x'], WebAuthnFailure::CREDENTIAL_ID],
-            'a raw id that is not the key id' => [['rawId' => 'someone else'], WebAuthnFailure::CREDENTIAL_ID],
+            'a credential id of 1024 bytes'   => [['credentialId' => 'x'], WebAuthnFailure::MALFORMED],
+            'a raw id that is not the key id' => [['rawId' => 'someone else'], WebAuthnFailure::MALFORMED],
         ];
     }
 
